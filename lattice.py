@@ -34,9 +34,9 @@ class lattice:
 
     def random_state(self):
         """
-        Set the lattice to a random state
+        Set each spin to a random state, -1 or 1
         """
-        self.grid[1:-1, 1:-1] = self.rng.integers(0, 2) * 2 - 1
+        self.grid[1:-1, 1:-1] = self.rng.choice([-1, 1], size=(self.N, self.N))
 
     def compute_energy(self):
         """
