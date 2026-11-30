@@ -8,6 +8,4 @@ class simulation:
 
     def step(self, n = 1):
         for i in range(n):
-            self.lattice.sweep()
-            self.energyOverTime.append(self.lattice.energy)
-            self.magnetizationOverTime.append(self.lattice.magnetization)
+            self.lattice.sweep(E = self.energyOverTime, M = self.magnetizationOverTime)

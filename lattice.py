@@ -79,6 +79,11 @@ class lattice:
         else:
             self.grid[row][column] *= -1 # change back the spin if rejected
 
-    def sweep(self, fraction = 1.0):
+        return self.energy, self.magnetization
+
+    def sweep(self, fraction = 1.0, dataDensity = 10, E = [], M = []):
         for i in range(int(fraction * self.N * self.N)):
-            self.attempt_flip()
+            e, m = self.attempt_flip()
+            if i % (int(fraction * self.N * self.N) / dataDensity) == 0:
+                E.append(e)
+                M.append(m)
