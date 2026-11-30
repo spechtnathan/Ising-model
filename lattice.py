@@ -13,6 +13,8 @@ class lattice:
         self.B = B
         self.T = T
         self.energy = 0
+        self.magnetization = 0
+        self.rng = np.random.default_rng()
 
         # TODO watch for values of S0
         if S0 not in [-1,0,1]:
@@ -26,6 +28,7 @@ class lattice:
         self.grid[:, -1] = 0
 
         self.compute_energy()
+        self.compute_magnetization()
 
 
     def compute_energy(self):
@@ -48,11 +51,11 @@ class lattice:
         """
         # Sum of all spins
         Magnetization = np.sum(self.grid)
+        self.magnetization = Magnetization
         return Magnetization
 
-    rng = np.random.default_rng()
 
-    def step(self):
+    def attempt_flip(self):
         # change one random spin
         row = self.rng.integers(1, self.N + 1)
         column = self.rng.integers(1, self.N + 1)
@@ -61,14 +64,21 @@ class lattice:
         # Compute Energy difference
         # dE = - 2 * J * (s1 + s2 + s3 + s4) - 2 * B * s0 with s0 the spin changed and s1 to s4 neirest neighbors
         # Times 2 to cancel previous energy
-        #    1               |     1                |
-        #  1 1 1 E = 4J + 5B |  1 -1 1 E = -4J + 3B | dE = -8J -2B 
-        #    1               |     1                |
+        #    1                |     1                |
+        #  1 1 1 E = -4J + 5B |  1 -1 1 E = -4J + 3B | dE = -8J -2B 
+        #    1                |     1                |
         dE = - self.J * 2 * (self.grid[row-1][column] + self.grid[row+1][column] + self.grid[row][column-1] + self.grid[row][column+1]) * self.grid[row][column]
         dE -= self.B * self.grid[row][column] * 2
 
         # accept or reject regarding the energy change
-        if dE < 0 or self.rng.random() < np.exp(-dE / self.T):
+        if dE <= 0 or self.rng.random() < np.exp(-dE / self.T):
             self.energy += dE
+
+            # change Magnetization if accepted
+            self.magnetization += 2 * self.grid[row][column]
         else:
             self.grid[row][column] *= -1 # change back the spin if rejected
+
+    def sweep(self, fraction = 1.0):
+        for i in range(int(fraction * self.N * self.N)):
+            self.attempt_flip()
