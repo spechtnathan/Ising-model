@@ -18,9 +18,11 @@ class lattice:
 
         # TODO watch for values of S0
         if S0 not in [-1,0,1]:
-            pass
+            raise ValueError("S0 must be -1, 0, or 1")
 
         self.grid = np.ones((N + 2, N + 2)) * S0
+        if S0 == 0:
+            self.random_state()
         # Defined border conditions, no interaction between opposite sides
         self.grid[0, :] = 0
         self.grid[-1, :] = 0
@@ -30,6 +32,11 @@ class lattice:
         self.compute_energy()
         self.compute_magnetization()
 
+    def random_state(self):
+        """
+        Set the lattice to a random state
+        """
+        self.grid[1:-1, 1:-1] = self.rng.integers(0, 2) * 2 - 1
 
     def compute_energy(self):
         """
@@ -54,8 +61,17 @@ class lattice:
         self.magnetization = Magnetization
         return Magnetization
 
+    def get_lattice_copy(self):
+        """
+        Get a copy of the lattice
+        """
+        return self.grid[1:-1, 1:-1].copy()
 
     def attempt_flip(self):
+        """
+        Attempt to flip a random spin using the Metropolis algorithm
+        """
+
         # change one random spin
         row = self.rng.integers(1, self.N + 1)
         column = self.rng.integers(1, self.N + 1)
@@ -70,6 +86,9 @@ class lattice:
         dE = - self.J * 2 * (self.grid[row-1][column] + self.grid[row+1][column] + self.grid[row][column-1] + self.grid[row][column+1]) * self.grid[row][column]
         dE -= self.B * self.grid[row][column] * 2
 
+        if self.T <= 0:
+            raise ValueError("Temperature must be greater than 0")
+        
         # accept or reject regarding the energy change
         if dE <= 0 or self.rng.random() < np.exp(-dE / self.T):
             self.energy += dE
@@ -82,8 +101,11 @@ class lattice:
         return self.energy, self.magnetization
 
     def sweep(self, fraction = 1.0, samples_per_sweep = 10, E = None, M = None):
+        """
+        Perform a Monte Carlo sweep of the lattice
+        """
         for i in range(int(fraction * self.N * self.N)):
             e, m = self.attempt_flip()
-            if i % (int(fraction * self.N * self.N) // samples_per_sweep) == 0 and E is not None and M is not None:
+            if samples_per_sweep == 0 or (i % (int(fraction * self.N * self.N) // samples_per_sweep) == 0 and E is not None and M is not None):
                 E.append(e)
                 M.append(m)
