@@ -81,9 +81,9 @@ class lattice:
 
         return self.energy, self.magnetization
 
-    def sweep(self, fraction = 1.0, dataDensity = 10, E = [], M = []):
+    def sweep(self, fraction = 1.0, samples_per_sweep = 10, E = None, M = None):
         for i in range(int(fraction * self.N * self.N)):
             e, m = self.attempt_flip()
-            if i % (int(fraction * self.N * self.N) / dataDensity) == 0:
+            if i % (int(fraction * self.N * self.N) // samples_per_sweep) == 0 and E is not None and M is not None:
                 E.append(e)
                 M.append(m)
