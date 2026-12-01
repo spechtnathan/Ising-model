@@ -1,3 +1,4 @@
+import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Slider
 
@@ -65,104 +66,101 @@ def plot_grids_slider_steps(grids, cmap="coolwarm", show=True):
 
 def experiment(cmap="coolwarm", show=True):
     """
-    Display a sequence of 2D spin grids with an interactive slider_steps (and left/right arrow keys).
+    Interactive Ising simulation explorer with live spin lattice,
+    energy/magnetization curves, and parameter sliders.
     """
+    fig, (ax_grid, ax_em) = plt.subplots(1, 2, figsize=(12, 6.5))
+    fig.subplots_adjust(left=0.07, right=0.92, top=0.92, bottom=0.36, wspace=0.28)
 
-    fig, ax = plt.subplots()
+    slider_specs = [
+        ("Step", 1, 10, 1, 1),
+        ("N", 10, 100, 30, 5),
+        ("J", 0, 10, 0, 0.1),
+        ("B", -10, 10, 0, 0.1),
+        ("T", 0.1, 10, 0.1, 0.1),
+        ("S", -1, 1, 0, 1),
+    ]
+    sliders = {}
+    for i, (label, vmin, vmax, vinit, vstep) in enumerate(slider_specs):
+        y = 0.03 + i * 0.042
+        sax = fig.add_axes([0.18, y, 0.68, 0.028])
+        sliders[label] = Slider(
+            ax=sax,
+            label=label,
+            valmin=vmin,
+            valmax=vmax,
+            valinit=vinit,
+            valstep=vstep,
+        )
 
-    slider_steps = None
-    slider_N = None
-    slider_J = None
-    slider_B = None
-    slider_T = None
-    slider_S = None
+    slider_steps = sliders["Step"]
+    slider_N = sliders["N"]
+    slider_J = sliders["J"]
+    slider_B = sliders["B"]
+    slider_T = sliders["T"]
+    slider_S = sliders["S"]
 
-    fig.subplots_adjust(bottom=0.2)
-    slider_steps_ax = fig.add_axes([0.2, 0.05, 0.6, 0.04])
-    slider_steps = Slider(
-        ax=slider_steps_ax,
-        label="Step",
-        valmin=1,
-        valmax=10,
-        valinit=1,
-        valstep=1,
-    )
-    slider_N_ax = fig.add_axes([0.2, 0.1, 0.6, 0.04])
-    slider_N = Slider(
-        ax=slider_N_ax,
-        label="N",
-        valmin=10,
-        valmax=100,
-        valinit=30,
-        valstep=5,
-    )
-    slider_J_ax = fig.add_axes([0.2, 0.1, 0.6, 0.04])
-    slider_J = Slider(
-        ax=slider_J_ax,
-        label="J",
-        valmin=0,
-        valmax=10,
-        valinit=0,
-        valstep=0.1,
-    )
-    slider_B_ax = fig.add_axes([0.2, 0.15, 0.6, 0.04])
-    slider_B = Slider(
-        ax=slider_B_ax,
-        label="B",
-        valmin=-10,
-        valmax=10,
-        valinit=0,
-        valstep=0.1,
-    )
-    slider_T_ax = fig.add_axes([0.2, 0.2, 0.6, 0.04])
-    slider_T = Slider(
-        ax=slider_T_ax,
-        label="T",
-        valmin=0.1,
-        valmax=10,
-        valinit=0.1,
-        valstep=0.1,
-    )
-    slider_S_ax = fig.add_axes([0.2, 0.25, 0.6, 0.04])
-    slider_S = Slider(
-        ax=slider_S_ax,
-        label="S",
-        valmin=-1,
-        valmax=1,
-        valinit=0,
-        valstep=1,
-    )
+    def run_sim():
+        N = int(slider_N.val)
+        steps = int(slider_steps.val)
+        S0 = int(slider_S.val)
+        s = simulation(N=N, J=slider_J.val, B=slider_B.val, T=slider_T.val, S0=S0)
+        grids = s.step(steps)
+        return s, grids, N, steps
 
-    s = simulation(N=slider_N.val, J=slider_J.val, B=slider_B.val, T=slider_T.val, S0=slider_S.val)
-    grids = s.step(slider_steps.val)
-    im = ax.imshow(grids[0], cmap=cmap, vmin=-1, vmax=1, interpolation="nearest")
-    ax.set_title(f"Step 0 / {len(grids) - 1}")
-    fig.colorbar(im, ax=ax, ticks=[-1, 1], label="Spin")
+    s, grids, N, steps = run_sim()
+
+    # Left subplot: spin lattice
+    im = ax_grid.imshow(grids[-1], cmap=cmap, vmin=-1, vmax=1, interpolation="nearest")
+    ax_grid.set_title(f"Lattice — Step {steps}")
+    fig.colorbar(im, ax=ax_grid, ticks=[-1, 1], label="Spin")
+
+    # Right subplot: energy & magnetization over time (twin y-axes for independent scales)
+    t_axis = np.linspace(0, steps, len(s.energyOverTime))
+    (line_e,) = ax_em.plot(t_axis, s.energyOverTime, color="tab:blue", label="Energy")
+    ax_em.set_xlabel("Sweep")
+    ax_em.set_ylabel("Energy", color="tab:blue")
+    ax_em.tick_params(axis="y", labelcolor="tab:blue")
+    ax_em.set_title("Energy & Magnetization")
+
+    ax_m = ax_em.twinx()
+    (line_m,) = ax_m.plot(t_axis, s.magnetizationOverTime, color="tab:orange", label="Magnetization")
+    ax_m.set_ylabel("Magnetization", color="tab:orange")
+    ax_m.tick_params(axis="y", labelcolor="tab:orange")
+    ax_m.set_ylim(-N * N * 1.05, N * N * 1.05)
+
+    ax_em.legend([line_e, line_m], ["Energy", "Magnetization"], loc="best")
 
     def update(val):
-        s = simulation(N=slider_N.val, J=slider_J.val, B=slider_B.val, T=slider_T.val, S0=slider_S.val)
-        grids = s.step(slider_steps.val)
-        idx = int(slider_steps.val)
-        im.set_data(grids[idx])
-        ax.set_title(f"Step {idx} / {len(grids) - 1}")
+        s_new, grids_new, N_new, steps_new = run_sim()
+
+        im.set_data(grids_new[-1])
+        im.set_extent((-0.5, N_new - 0.5, N_new - 0.5, -0.5))
+        ax_grid.set_title(f"Lattice — Step {steps_new}")
+
+        t_new = np.linspace(0, steps_new, len(s_new.energyOverTime))
+        line_e.set_data(t_new, s_new.energyOverTime)
+        ax_em.relim()
+        ax_em.autoscale_view()
+
+        line_m.set_data(t_new, s_new.magnetizationOverTime)
+        ax_m.set_ylim(-N_new * N_new * 1.05, N_new * N_new * 1.05)
+        ax_m.set_xlim(0, steps_new)
+
         fig.canvas.draw_idle()
 
     def on_key(event):
-        if event.key == "right" and slider_steps.val < len(grids) - 1:
+        if event.key == "right" and slider_steps.val < slider_steps.valmax:
             slider_steps.set_val(slider_steps.val + 1)
-        elif event.key == "left" and slider_steps.val > 0:
+        elif event.key == "left" and slider_steps.val > slider_steps.valmin:
             slider_steps.set_val(slider_steps.val - 1)
 
-    slider_steps.on_changed(update)
-    slider_N.on_changed(update)
-    slider_J.on_changed(update)
-    slider_B.on_changed(update)
-    slider_T.on_changed(update)
-    slider_S.on_changed(update)
+    for sl in sliders.values():
+        sl.on_changed(update)
     fig.canvas.mpl_connect("key_press_event", on_key)
-    fig._slider_steps = slider_steps  # prevent garbage collection when show=False
+    fig._sliders = sliders  # prevent garbage collection when show=False
 
     if show:
         plt.show()
 
-    return fig, ax, slider_steps
+    return fig, (ax_grid, ax_em, ax_m), sliders
