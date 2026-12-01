@@ -17,14 +17,11 @@ class lattice:
         self.rng = np.random.default_rng()
 
         self.set_state(S0)
-        
-        self.compute_energy()
-        self.compute_magnetization()
 
     def set_state(self, S):
         if S not in [-1,0,1]:
             raise ValueError("state must be -1, 0, or 1")
-
+        
         self.grid = np.ones((self.N + 2, self.N + 2)) * S
         if S == 0:
             self.random_state()
@@ -34,6 +31,9 @@ class lattice:
         self.grid[-1, :] = 0
         self.grid[:, 0] = 0
         self.grid[:, -1] = 0
+
+        self.compute_energy()
+        self.compute_magnetization()
 
     def random_state(self):
         """
@@ -60,7 +60,7 @@ class lattice:
         Compute the magnetization of the lattice
         """
         # Sum of all spins
-        Magnetization = np.sum(self.grid)
+        Magnetization = np.sum(self.grid) / (self.N * self.N)
         self.magnetization = Magnetization
         return Magnetization
 
@@ -97,18 +97,20 @@ class lattice:
             self.energy += dE
 
             # change Magnetization if accepted
-            self.magnetization += 2 * self.grid[row][column]
+            self.magnetization += 2 * self.grid[row][column] / (self.N * self.N)
         else:
             self.grid[row][column] *= -1 # change back the spin if rejected
 
         return self.energy, self.magnetization
 
-    def sweep(self, fraction = 1.0, samples_per_sweep = 10, E = None, M = None):
+    def sweep(self, fraction = 1.0, samples_per_sweep = -1, E = None, M = None):
         """
         Perform a Monte Carlo sweep of the lattice
         """
         for i in range(int(fraction * self.N * self.N)):
             e, m = self.attempt_flip()
+            if samples_per_sweep < 0:
+                continue
             if samples_per_sweep == 0 or (i % (int(fraction * self.N * self.N) // samples_per_sweep) == 0 and E is not None and M is not None):
                 E.append(e)
                 M.append(m)

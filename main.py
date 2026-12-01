@@ -20,20 +20,31 @@ def test1():
 
 def curie():
     s = simulation(N=50, J=1, B=0, T=0.1, S0=1)
-    T = 5
-    while T < 10:
+    a, b, p = 2, 3, 0.1
+    T = a
+    dots = [[] for _ in range(15)]
+    while T < b:
         s.lattice.set_state(1)
         grids = []
         s.lattice.T = T
-        s.step(10, samples_per_sweep = 10, grids=grids)
-        s.lattice.T = 0.1
-        plot_grids_slider(s.step(10, samples_per_sweep = 10, grids=grids))
 
-        T += 1
+        for i in range(10):
+            s.step(15)
+            dots[i].append((T, s.lattice.magnetization))
+
+        T += p
         print(T)
 
-    plot_Energy_Magnetization(s.energyOverTime, s.magnetizationOverTime)
+    # Plot curves: |magnetization| vs T at different step counts
+    for i in [0, 4, 9]:
+        ts, ms = zip(*dots[i])
+        plt.plot(ts, np.abs(ms), marker='o', label=f'Steps={(i + 1) * 15}')
+    plt.axvline(2 / np.log(1 + np.sqrt(2)), color='k', linestyle='--', label='Tc ≈ 2.269')
+    plt.xlabel('T')
+    plt.ylabel('|Magnetization|')
+    plt.legend()
+    plt.show()
 
-#curie()
+curie()
 
-experiment()
+#experiment()

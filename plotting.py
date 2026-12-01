@@ -5,15 +5,28 @@ from matplotlib.widgets import Slider
 from simulation import simulation
 
 
-def plot_Energy_Magnetization(Energy, Magnetization):
+def plot_Energy_Magnetization(s):
     """
     Plot the energy and magnetization as a function of time
     """
-    fig, ax = plt.subplots()
-    ax.plot(Energy)
-    ax.plot(Magnetization)
-    ax.set_xlabel("Time")
-    ax.set_ylabel("Energy / Magnetization")
+    fig, ax_em = plt.subplots()
+    steps = len(s.energyOverTime)
+
+    t_axis = np.linspace(0, steps, len(s.energyOverTime))
+    (line_e,) = ax_em.plot(t_axis, s.energyOverTime, color="tab:blue", label="Energy")
+    ax_em.set_xlabel("Sweep")
+    ax_em.set_ylabel("Energy", color="tab:blue")
+    ax_em.tick_params(axis="y", labelcolor="tab:blue")
+    ax_em.set_title("Energy & Magnetization")
+
+    ax_em = ax_em.twinx()
+    (line_m,) = ax_em.plot(t_axis, s.magnetizationOverTime, color="tab:orange", label="Magnetization")
+    ax_em.set_ylabel("Magnetization", color="tab:orange")
+    ax_em.tick_params(axis="y", labelcolor="tab:orange")
+    #ax_em.set_ylim(- 1.05, 1.05)
+
+    ax_em.legend([line_e, line_m], ["Energy", "Magnetization"], loc="best")
+
     plt.show()
 
 
@@ -73,9 +86,9 @@ def experiment(cmap="coolwarm", show=True):
     fig.subplots_adjust(left=0.07, right=0.92, top=0.92, bottom=0.36, wspace=0.28)
 
     slider_specs = [
-        ("Step", 1, 10, 1, 1),
+        ("Step", 1, 300, 1, 1),
         ("N", 10, 100, 30, 5),
-        ("J", 0, 10, 0, 0.1),
+        ("J", 0, 10, 1, 0.1),
         ("B", -10, 10, 0, 0.1),
         ("T", 0.1, 10, 0.1, 0.1),
         ("S", -1, 1, 0, 1),
