@@ -1,4 +1,4 @@
-from lattice import *
+from lattice import lattice
 
 class simulation:
     def __init__(self, N, J, B, T, S0):
