@@ -16,21 +16,24 @@ class lattice:
         self.magnetization = 0
         self.rng = np.random.default_rng()
 
-        # TODO watch for values of S0
-        if S0 not in [-1,0,1]:
-            raise ValueError("S0 must be -1, 0, or 1")
+        self.set_state(S0)
+        
+        self.compute_energy()
+        self.compute_magnetization()
 
-        self.grid = np.ones((N + 2, N + 2)) * S0
-        if S0 == 0:
+    def set_state(self, S):
+        if S not in [-1,0,1]:
+            raise ValueError("state must be -1, 0, or 1")
+
+        self.grid = np.ones((self.N + 2, self.N + 2)) * S
+        if S == 0:
             self.random_state()
+
         # Defined border conditions, no interaction between opposite sides
         self.grid[0, :] = 0
         self.grid[-1, :] = 0
         self.grid[:, 0] = 0
         self.grid[:, -1] = 0
-
-        self.compute_energy()
-        self.compute_magnetization()
 
     def random_state(self):
         """

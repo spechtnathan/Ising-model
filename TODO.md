@@ -15,7 +15,7 @@
 - [x] Record magnetization over time alongside `energyOverTime`
 - [x] Add optional grid snapshot recording (e.g., `self.lattice.grid[1:-1, 1:-1].copy()`) to inspect domain evolution
 - [ ] Add helper(s) for temperature sweeps / varying $T$ over a run
-- [ ] Replace `from lattice import *` with an explicit import (`from lattice import lattice`)
+- [x] Replace `from lattice import *` with an explicit import (`from lattice import lattice`)
 
 ## 3. Visualization (`plotting.py`)
 - [ ] Improve $E(t)$ and $M(t)$ plot in `plot_Energy_Magnetization()` with proper titles, legends, and parameter annotations (basic curves & axis labels already in place)
