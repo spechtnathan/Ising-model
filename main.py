@@ -34,4 +34,6 @@ def curie():
 
     plot_Energy_Magnetization(s.energyOverTime, s.magnetizationOverTime)
 
-curie()
+#curie()
+
+experiment()
