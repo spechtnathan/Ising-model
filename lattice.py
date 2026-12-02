@@ -1,5 +1,40 @@
 import numpy as np
 
+FAST = True
+
+try:
+    from numba import njit
+    _HAS_NUMBA = True
+except ImportError:
+    _HAS_NUMBA = False
+
+if _HAS_NUMBA:
+    @njit(cache=True)
+    def _checkerboard_sweep_numba(grid, N, J, B, T, energy, magnetization):
+        # Precompute exp(-dE / T) for all 9 neighbor sums (-4..4) and 2 spin states (-1, +1)
+        exp_pos = np.empty(9)
+        exp_neg = np.empty(9)
+        for idx in range(9):
+            n_sum = idx - 4
+            dE_p = 2.0 * (J * n_sum + B)
+            dE_n = -dE_p
+            exp_pos[idx] = 1.0 if dE_p <= 0.0 else np.exp(-dE_p / T)
+            exp_neg[idx] = 1.0 if dE_n <= 0.0 else np.exp(-dE_n / T)
+
+        for parity in range(2):
+            for r in range(1, N + 1):
+                c_start = 1 + ((r + parity) & 1)
+                for c in range(c_start, N + 1, 2):
+                    s = grid[r, c]
+                    n_sum = int(grid[r - 1, c] + grid[r + 1, c] + grid[r, c - 1] + grid[r, c + 1])
+                    dE = 2.0 * s * (J * n_sum + B)
+                    prob = exp_pos[n_sum + 4] if s > 0 else exp_neg[n_sum + 4]
+                    if dE <= 0.0 or np.random.random() < prob:
+                        grid[r, c] = -s
+                        energy += dE
+                        magnetization -= 2.0 * s / (N * N)
+        return energy, magnetization
+
 # Spin lattice of a material
 class lattice:
     # N : The number of electrons on the side of the square lattice
@@ -17,6 +52,10 @@ class lattice:
         self.rng = np.random.default_rng()
 
         self.set_state(S0)
+        self._checkerboard_masks = (
+            (np.indices((N, N)).sum(axis=0) % 2) == 0,
+            (np.indices((N, N)).sum(axis=0) % 2) == 1,
+        )
 
     def set_state(self, S):
         if S not in [-1,0,1]:
@@ -103,10 +142,43 @@ class lattice:
 
         return self.energy, self.magnetization
 
+    def _sweep_fast(self, samples_per_sweep = -1, E = None, M = None):
+        """
+        Checkerboard vectorized Metropolis sweep (uses Numba if installed, else NumPy).
+        """
+        if self.T <= 0:
+            raise ValueError("Temperature must be greater than 0")
+
+        if _HAS_NUMBA:
+            self.energy, self.magnetization = _checkerboard_sweep_numba(
+                self.grid, self.N, self.J, self.B, self.T, self.energy, self.magnetization
+            )
+        else:
+            g = self.grid
+            interior = g[1:-1, 1:-1]
+            for mask in self._checkerboard_masks:
+                neighbors = g[:-2, 1:-1] + g[2:, 1:-1] + g[1:-1, :-2] + g[1:-1, 2:]
+                dE = 2.0 * interior * (self.J * neighbors + self.B)
+                accept = mask & (
+                    (dE <= 0.0)
+                    | (self.rng.random((self.N, self.N)) < np.exp(np.minimum(-dE / self.T, 0.0)))
+                )
+                interior[accept] *= -1
+                self.energy += np.sum(dE[accept])
+                self.magnetization += 2.0 * np.sum(interior[accept]) / (self.N * self.N)
+
+        if samples_per_sweep >= 0 and E is not None and M is not None:
+            E.append(self.energy)
+            M.append(self.magnetization)
+
     def sweep(self, fraction = 1.0, samples_per_sweep = -1, E = None, M = None):
         """
         Perform a Monte Carlo sweep of the lattice
         """
+        if FAST:
+            self._sweep_fast(samples_per_sweep = samples_per_sweep, E = E, M = M)
+            return
+
         for i in range(int(fraction * self.N * self.N)):
             e, m = self.attempt_flip()
             if samples_per_sweep < 0:
