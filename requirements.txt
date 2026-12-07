@@ -1,0 +1,4 @@
+numpy
+matplotlib
+# Optional: speeds up checkerboard sweeps (requires a numba-supported Python version)
+# numba

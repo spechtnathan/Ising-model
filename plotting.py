@@ -5,29 +5,65 @@ from matplotlib.widgets import Slider
 from simulation import simulation
 
 
-def plot_Energy_Magnetization(s):
+def _format_constant_params(s):
+    params = [f"N={s.lattice.N}"]
+    history = getattr(s, "param_history", None) or [
+        {"J": s.lattice.J, "B": s.lattice.B, "T": s.lattice.T}
+    ]
+    for key in ("J", "B", "T"):
+        vals = [h[key] for h in history]
+        if len(set(vals)) == 1:
+            params.append(f"{key}={vals[0]}")
+        elif not s.phases:
+            seq = [vals[0]]
+            for v in vals[1:]:
+                if v != seq[-1]:
+                    seq.append(v)
+            params.append(f"{key}={'→'.join(str(v) for v in seq)}")
+    return ", ".join(params)
+
+
+def plot_Energy_Magnetization(s, show=True):
     """
     Plot the energy and magnetization as a function of time
     """
-    fig, ax_em = plt.subplots()
-    steps = len(s.energyOverTime)
+    fig, ax_e = plt.subplots()
 
-    t_axis = np.linspace(0, steps, len(s.energyOverTime))
-    (line_e,) = ax_em.plot(t_axis, s.energyOverTime, color="tab:blue", label="Energy")
-    ax_em.set_xlabel("Sweep")
-    ax_em.set_ylabel("Energy", color="tab:blue")
-    ax_em.tick_params(axis="y", labelcolor="tab:blue")
-    ax_em.set_title("Energy & Magnetization")
+    t_axis = np.linspace(0, s.sweeps_count, len(s.energyOverTime))
+    (line_e,) = ax_e.plot(t_axis, s.energyOverTime, color="tab:blue", label="Energy")
+    ax_e.set_xlabel(f"{s.sweeps_count} sweeps with {_format_constant_params(s)}")
+    ax_e.set_ylabel("Energy", color="tab:blue")
+    ax_e.tick_params(axis="y", labelcolor="tab:blue")
+    ax_e.set_title("Energy & Magnetization", pad=24 if s.phases else 10)
 
-    ax_em = ax_em.twinx()
-    (line_m,) = ax_em.plot(t_axis, s.magnetizationOverTime, color="tab:orange", label="Magnetization")
-    ax_em.set_ylabel("Magnetization", color="tab:orange")
-    ax_em.tick_params(axis="y", labelcolor="tab:orange")
-    #ax_em.set_ylim(- 1.05, 1.05)
+    ax_m = ax_e.twinx()
+    (line_m,) = ax_m.plot(t_axis, s.magnetizationOverTime, color="tab:orange", label="Magnetization")
+    ax_m.set_ylabel("Magnetization", color="tab:orange")
+    ax_m.tick_params(axis="y", labelcolor="tab:orange")
+    #ax_m.set_ylim(-1.05, 1.05)
 
-    ax_em.legend([line_e, line_m], ["Energy", "Magnetization"], loc="best")
+    for start, end, label in s.phases:
+        if start > 0:
+            ax_e.axvline(start, color="gray", linestyle="--", alpha=0.7)
+        ax_e.text(
+            (start + end) / 2,
+            1.02,
+            label,
+            transform=ax_e.get_xaxis_transform(),
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            clip_on=False,
+            bbox=dict(boxstyle="round,pad=0.2", facecolor="0.95", edgecolor="0.8"),
+        )
 
-    plt.show()
+    ax_m.legend([line_e, line_m], ["Energy", "Magnetization"], loc="best")
+    fig.tight_layout()
+
+    if show:
+        plt.show()
+
+    return fig, (ax_e, ax_m)
 
 
 def plot_grids_slider_steps(grids, cmap="coolwarm", show=True):
@@ -157,7 +193,7 @@ def experiment(cmap="coolwarm", show=True):
         ax_em.autoscale_view()
 
         line_m.set_data(t_new, s_new.magnetizationOverTime)
-        ax_m.set_ylim(-N_new * N_new * 1.05, N_new * N_new * 1.05)
+        ax_m.set_ylim(- 1.05, 1.05)
         ax_m.set_xlim(0, steps_new)
 
         fig.canvas.draw_idle()

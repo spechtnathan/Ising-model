@@ -15,20 +15,23 @@ def _print_progress(done, total, width=30):
 
 
 def run_temperature(T, steps=15, checkpoints=10, cool_T=0.05, cool_steps=100, N=50, J=1, B=0, S0=1):
-    """Run a single Ising simulation at temperature T, recording magnetization at each checkpoint."""
+    """Run a single Ising simulation at temperature T, recording magnetization and energy at each checkpoint."""
     s = simulation(N=N, J=J, B=B, T=float(T), S0=S0)
     mags = []
+    energies = []
     for _ in range(checkpoints):
         s.step(steps)
         mags.append(s.lattice.magnetization)
+        energies.append(s.lattice.energy)
 
     cooled_mag = None
+    cooled_energy = None
     if cool_T is not None and cool_steps > 0:
-        s.lattice.T = cool_T
-        s.step(cool_steps)
+        s.step(cool_steps, T=cool_T)
         cooled_mag = s.lattice.magnetization
+        cooled_energy = s.lattice.energy
 
-    return mags, cooled_mag
+    return mags, cooled_mag, energies, cooled_energy
 
 
 def sweep_curie(
@@ -67,13 +70,12 @@ def sweep_curie(
             results[futures[future]] = future.result()
             _print_progress(done, total)
 
-    curves = np.array([mags for mags, _ in results]).T  # shape: (checkpoints, len(temps))
-    cooled = (
-        np.array([cooled_mag for _, cooled_mag in results])
-        if cool_T is not None and cool_steps > 0
-        else None
-    )
-    return temps, curves, cooled
+    mag_curves = np.array([mags for mags, _, _, _ in results]).T  # shape: (checkpoints, len(temps))
+    energy_curves = np.array([energies for _, _, energies, _ in results]).T
+    has_cool = cool_T is not None and cool_steps > 0
+    cooled_mag = np.array([cm for _, cm, _, _ in results]) if has_cool else None
+    cooled_energy = np.array([ce for _, _, _, ce in results]) if has_cool else None
+    return temps, mag_curves, cooled_mag, energy_curves, cooled_energy
 
 
 def _smooth(y, window):
@@ -87,20 +89,7 @@ def _smooth(y, window):
     return np.convolve(padded, kernel, mode="valid")
 
 
-def plot_curie(
-    temps,
-    curves,
-    cooled=None,
-    steps=15,
-    checkpoint_indices=(9,),
-    cool_T=0.05,
-    J=1,
-    smooth_window=11,
-    show=True,
-):
-    """Plot Magnetization vs temperature T across simulation checkpoints."""
-    fig, ax = plt.subplots()
-
+def _plot_quantity(ax, temps, curves, cooled, steps, checkpoint_indices, cool_T, tc, smooth_window, ylabel, title):
     for idx in checkpoint_indices:
         if 0 <= idx < len(curves):
             y = curves[idx]
@@ -113,17 +102,48 @@ def plot_curie(
         if smooth_window > 1:
             ax.plot(temps, cooled, ".", color=line.get_color(), alpha=0.25, markersize=3)
 
-    tc = 2 * J / np.log(1 + np.sqrt(2))
     ax.axvline(tc, color="k", linestyle="--", label=f"Tc ≈ {tc:.3f}")
     ax.set_xlabel("T")
-    ax.set_ylabel("Magnetization")
-    ax.set_title("Curie Temperature Sweep")
+    ax.set_ylabel(ylabel)
+    ax.set_title(title)
     ax.legend()
+
+
+def plot_curie(
+    temps,
+    curves,
+    cooled=None,
+    energy_curves=None,
+    cooled_energy=None,
+    steps=15,
+    checkpoint_indices=None,
+    cool_T=0.05,
+    J=1,
+    smooth_window=11,
+    show=True,
+):
+    """Plot Magnetization (and optionally Energy) vs temperature T across simulation checkpoints."""
+    if checkpoint_indices is None:
+        checkpoint_indices = (len(curves) - 1,)
+
+    tc = 2 * abs(J) / np.log(1 + np.sqrt(2))
+
+    if energy_curves is not None:
+        fig, (ax_m, ax_e) = plt.subplots(1, 2, figsize=(12, 5), sharex=True)
+        _plot_quantity(ax_m, temps, curves, cooled, steps, checkpoint_indices, cool_T, tc, smooth_window, "Magnetization", "Magnetization vs T")
+        _plot_quantity(ax_e, temps, energy_curves, cooled_energy, steps, checkpoint_indices, cool_T, tc, smooth_window, "Energy", "Energy vs T")
+        fig.suptitle("Curie Temperature Sweep")
+        fig.tight_layout()
+        axes = (ax_m, ax_e)
+    else:
+        fig, ax = plt.subplots()
+        _plot_quantity(ax, temps, curves, cooled, steps, checkpoint_indices, cool_T, tc, smooth_window, "Magnetization", "Curie Temperature Sweep")
+        axes = ax
 
     if show:
         plt.show()
 
-    return fig, ax
+    return fig, axes
 
 
 def curie(
@@ -142,7 +162,7 @@ def curie(
     show=True,
 ):
     """Run the parallel Curie temperature experiment and plot the results."""
-    temps, curves, cooled = sweep_curie(
+    temps, mag_curves, cooled_mag, energy_curves, cooled_energy = sweep_curie(
         t_min=t_min,
         t_max=t_max,
         t_step=t_step,
@@ -157,8 +177,10 @@ def curie(
     )
     return plot_curie(
         temps,
-        curves,
-        cooled=cooled,
+        mag_curves,
+        cooled=cooled_mag,
+        energy_curves=energy_curves,
+        cooled_energy=cooled_energy,
         steps=steps,
         cool_T=cool_T,
         J=J,

@@ -171,7 +171,7 @@ class lattice:
             E.append(self.energy)
             M.append(self.magnetization)
 
-    def sweep(self, fraction = 1.0, samples_per_sweep = -1, E = None, M = None):
+    def sweep(self, samples_per_sweep = -1, E = None, M = None):
         """
         Perform a Monte Carlo sweep of the lattice
         """
@@ -179,10 +179,13 @@ class lattice:
             self._sweep_fast(samples_per_sweep = samples_per_sweep, E = E, M = M)
             return
 
-        for i in range(int(fraction * self.N * self.N)):
+        total_flips = self.N * self.N
+        stride = max(1, total_flips // samples_per_sweep) if samples_per_sweep > 0 else 1
+
+        for i in range(total_flips):
             e, m = self.attempt_flip()
-            if samples_per_sweep < 0:
+            if samples_per_sweep < 0 or E is None or M is None:
                 continue
-            if samples_per_sweep == 0 or (i % (int(fraction * self.N * self.N) // samples_per_sweep) == 0 and E is not None and M is not None):
+            if samples_per_sweep == 0 or i % stride == 0:
                 E.append(e)
                 M.append(m)
