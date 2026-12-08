@@ -8,6 +8,7 @@ class simulation:
         self.magnetizationOverTime = [self.lattice.magnetization]
         self.sweeps_count = 0
         self.grids = [self.lattice.get_lattice_copy()]
+        self.fields = [self.lattice.B]
         self.phases = []
         self.param_history = []
 
@@ -46,7 +47,8 @@ class simulation:
         auto_stop = until_stable or n is None
         limit = max_steps if auto_stop else n
 
-        e_scale_norm = (self.lattice.N ** 2) * max(abs(self.lattice.J), abs(self.lattice.B), 1.0)
+        b_scale = float(np.max(np.abs(self.lattice.B)))
+        e_scale_norm = (self.lattice.N ** 2) * max(abs(self.lattice.J), b_scale, 1.0)
         e_hist, m_hist = [], []
         stable_streak = 0
 
@@ -54,6 +56,7 @@ class simulation:
             self.sweeps_count += 1
             self.lattice.sweep(samples_per_sweep = samples_per_sweep, E = self.energyOverTime, M = self.magnetizationOverTime)
             self.grids.append(self.lattice.get_lattice_copy())
+            self.fields.append(self.lattice.B)
 
             if auto_stop:
                 e_hist.append(self.lattice.energy / e_scale_norm)

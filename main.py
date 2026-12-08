@@ -1,5 +1,7 @@
+import numpy as np
+from lattice import make_field
 from simulation import simulation
-from plotting import plot_Energy_Magnetization, experiment
+from plotting import plot_Energy_Magnetization, plot_simulation, experiment
 from curie import curie
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Button
@@ -93,6 +95,28 @@ def presets():
             dict(N=50, J=-1, B=0, T=1.0, S0=0),
             [dict(n=120)],
         ),
+        "Domain wall — split B (T=1.5, B: +1 left / -1 right -> 0)": (
+            dict(N=50, J=1, B=make_field(50, "split", 1.0), T=1.5, S0=0),
+            [
+                dict(n=80, label="Split B (±1)"),
+                dict(n=80, B=0.0, label="Field off (B=0)"),
+            ],
+        ),
+        "Magnetic gradient (T=1.5, B: -1.5 -> +1.5 across lattice)": (
+            dict(N=50, J=1, B=make_field(50, "gradient", 1.5), T=1.5, S0=0),
+            [dict(n=100, label="Gradient B (-1.5..+1.5)")],
+        ),
+        "Localized magnet spot (T=1.5, aligned -1 + center +2 spot)": (
+            dict(N=50, J=1, B=make_field(50, "spot", 2.0), T=1.5, S0=-1),
+            [
+                dict(n=80, label="Center spot (+2)"),
+                dict(n=80, B=0.0, label="Field off (B=0)"),
+            ],
+        ),
+        "Random field Ising model — RFIM (T=1.0, random |B| <= 2)": (
+            dict(N=50, J=1, B=make_field(50, "random", 2.0), T=1.0, S0=1),
+            [dict(n=100, label="RFIM (|B| <= 2)")],
+        ),
     }
     choice = select(list(preset_specs.keys()), title="Select a preset")
     if choice is None:
@@ -102,7 +126,11 @@ def presets():
     s = simulation(**init_kwargs)
     for phase in phases:
         s.step(**phase, samples_per_sweep=10)
-    plot_Energy_Magnetization(s)
+    non_uniform = any(not np.isclose(f.min(), f.max()) for f in s.fields)
+    if non_uniform:
+        plot_simulation(s)
+    else:
+        plot_Energy_Magnetization(s)
 
 experiments = {
     "presets": presets,
