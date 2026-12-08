@@ -1,6 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.widgets import Slider
+from matplotlib.widgets import Button, Slider
 
 from simulation import simulation
 
@@ -116,99 +116,138 @@ def plot_grids_slider_steps(grids, cmap="coolwarm", show=True):
 def experiment(cmap="coolwarm", show=True):
     """
     Interactive Ising simulation explorer with live spin lattice,
-    energy/magnetization curves, and parameter sliders.
+    energy/magnetization curves, parameter sliders, and multi-phase controls.
     """
-    fig, (ax_grid, ax_em) = plt.subplots(1, 2, figsize=(12, 6.5))
-    fig.subplots_adjust(left=0.07, right=0.92, top=0.92, bottom=0.36, wspace=0.28)
+    fig, (ax_grid, ax_em) = plt.subplots(1, 2, figsize=(12, 7.2))
+    fig.subplots_adjust(left=0.07, right=0.92, top=0.88, bottom=0.42, wspace=0.28)
 
     slider_specs = [
-        ("Step", 1, 300, 1, 1),
-        ("N", 10, 100, 30, 5),
-        ("J", 0, 10, 1, 0.1),
-        ("B", -10, 10, 0, 0.1),
-        ("T", 0.1, 10, 0.1, 0.1),
-        ("S", -1, 1, 0, 1),
+        ("S0 (reset)", -1, 1, 0, 1),
+        ("N (reset)", 10, 100, 50, 5),
+        ("J", -5.0, 5.0, 1.0, 0.1),
+        ("B", -5.0, 5.0, 0.0, 0.1),
+        ("T", 0.1, 6.0, 1.5, 0.1),
+        ("Steps", 1, 300, 50, 1),
     ]
     sliders = {}
     for i, (label, vmin, vmax, vinit, vstep) in enumerate(slider_specs):
-        y = 0.03 + i * 0.042
-        sax = fig.add_axes([0.18, y, 0.68, 0.028])
-        sliders[label] = Slider(
-            ax=sax,
-            label=label,
-            valmin=vmin,
-            valmax=vmax,
-            valinit=vinit,
-            valstep=vstep,
+        sax = fig.add_axes([0.18, 0.03 + i * 0.038, 0.68, 0.025])
+        sliders[label] = Slider(ax=sax, label=label, valmin=vmin, valmax=vmax, valinit=vinit, valstep=vstep)
+
+    btn_run = Button(fig.add_axes([0.18, 0.29, 0.20, 0.045]), "Run")
+    btn_auto = Button(fig.add_axes([0.42, 0.29, 0.20, 0.045]), "Auto (until stable)")
+    btn_reset = Button(fig.add_axes([0.66, 0.29, 0.20, 0.045]), "Reset")
+
+    def params():
+        return (
+            round(sliders["J"].val, 2),
+            round(sliders["B"].val, 2),
+            round(sliders["T"].val, 2),
         )
 
-    slider_steps = sliders["Step"]
-    slider_N = sliders["N"]
-    slider_J = sliders["J"]
-    slider_B = sliders["B"]
-    slider_T = sliders["T"]
-    slider_S = sliders["S"]
+    def make_sim():
+        J, B, T = params()
+        return simulation(N=int(sliders["N (reset)"].val), J=J, B=B, T=T, S0=int(sliders["S0 (reset)"].val))
 
-    def run_sim():
-        N = int(slider_N.val)
-        steps = int(slider_steps.val)
-        S0 = int(slider_S.val)
-        s = simulation(N=N, J=slider_J.val, B=slider_B.val, T=slider_T.val, S0=S0)
-        grids = s.step(steps)
-        return s, grids, N, steps
+    state = {"sim": make_sim(), "frame": 0, "artists": []}
 
-    s, grids, N, steps = run_sim()
-
-    # Left subplot: spin lattice
-    im = ax_grid.imshow(grids[-1], cmap=cmap, vmin=-1, vmax=1, interpolation="nearest")
-    ax_grid.set_title(f"Lattice — Step {steps}")
+    im = ax_grid.imshow(state["sim"].grids[0], cmap=cmap, vmin=-1, vmax=1, interpolation="nearest")
     fig.colorbar(im, ax=ax_grid, ticks=[-1, 1], label="Spin")
 
-    # Right subplot: energy & magnetization over time (twin y-axes for independent scales)
-    t_axis = np.linspace(0, steps, len(s.energyOverTime))
-    (line_e,) = ax_em.plot(t_axis, s.energyOverTime, color="tab:blue", label="Energy")
+    (line_e,) = ax_em.plot([], [], color="tab:blue", label="Energy")
     ax_em.set_xlabel("Sweep")
     ax_em.set_ylabel("Energy", color="tab:blue")
     ax_em.tick_params(axis="y", labelcolor="tab:blue")
-    ax_em.set_title("Energy & Magnetization")
+    ax_em.set_title("Energy & Magnetization", pad=24)
 
     ax_m = ax_em.twinx()
-    (line_m,) = ax_m.plot(t_axis, s.magnetizationOverTime, color="tab:orange", label="Magnetization")
+    (line_m,) = ax_m.plot([], [], color="tab:orange", label="Magnetization")
     ax_m.set_ylabel("Magnetization", color="tab:orange")
     ax_m.tick_params(axis="y", labelcolor="tab:orange")
-    ax_m.set_ylim(-N * N * 1.05, N * N * 1.05)
-
+    ax_m.set_ylim(-1.05, 1.05)
     ax_em.legend([line_e, line_m], ["Energy", "Magnetization"], loc="best")
 
-    def update(val):
-        s_new, grids_new, N_new, steps_new = run_sim()
+    def redraw():
+        s = state["sim"]
+        frame = state["frame"]
+        N = s.lattice.N
 
-        im.set_data(grids_new[-1])
-        im.set_extent((-0.5, N_new - 0.5, N_new - 0.5, -0.5))
-        ax_grid.set_title(f"Lattice — Step {steps_new}")
+        im.set_data(s.grids[frame])
+        im.set_extent((-0.5, N - 0.5, N - 0.5, -0.5))
+        ax_grid.set_title(f"Lattice — Sweep {frame} / {s.sweeps_count}")
 
-        t_new = np.linspace(0, steps_new, len(s_new.energyOverTime))
-        line_e.set_data(t_new, s_new.energyOverTime)
+        t_axis = np.linspace(0, s.sweeps_count, len(s.energyOverTime))
+        line_e.set_data(t_axis, s.energyOverTime)
+        line_m.set_data(t_axis, s.magnetizationOverTime)
+        ax_em.set_xlim(0, max(s.sweeps_count, 1))
         ax_em.relim()
-        ax_em.autoscale_view()
+        ax_em.autoscale_view(scalex=False)
 
-        line_m.set_data(t_new, s_new.magnetizationOverTime)
-        ax_m.set_ylim(- 1.05, 1.05)
-        ax_m.set_xlim(0, steps_new)
+        for artist in state["artists"]:
+            artist.remove()
+        state["artists"].clear()
+        for start, end, label in s.phases:
+            if start > 0:
+                state["artists"].append(ax_em.axvline(start, color="gray", linestyle="--", alpha=0.7))
+            state["artists"].append(
+                ax_em.text(
+                    (start + end) / 2,
+                    1.02,
+                    label,
+                    transform=ax_em.get_xaxis_transform(),
+                    ha="center",
+                    va="bottom",
+                    fontsize=8.5,
+                    clip_on=False,
+                    bbox=dict(boxstyle="round,pad=0.2", facecolor="0.95", edgecolor="0.8"),
+                )
+            )
 
         fig.canvas.draw_idle()
 
+    def run_phase(auto=False):
+        s = state["sim"]
+        J, B, T = params()
+        if s.sweeps_count == 0:
+            label = f"T={T:g}, B={B:g}, J={J:g}"
+        else:
+            changed = [
+                f"{k}={v:g}"
+                for k, v, prev in (("T", T, s.lattice.T), ("B", B, s.lattice.B), ("J", J, s.lattice.J))
+                if v != prev
+            ]
+            label = ", ".join(changed) if changed else None
+
+        n = None if auto else int(sliders["Steps"].val)
+        s.step(n, T=T, B=B, J=J, label=label, until_stable=auto)
+        if label is None and s.phases:
+            start, _, prev_label = s.phases[-1]
+            s.phases[-1] = (start, s.sweeps_count, prev_label)
+
+        state["frame"] = len(s.grids) - 1
+        redraw()
+
+    def reset(_=None):
+        state["sim"] = make_sim()
+        state["frame"] = 0
+        redraw()
+
     def on_key(event):
-        if event.key == "right" and slider_steps.val < slider_steps.valmax:
-            slider_steps.set_val(slider_steps.val + 1)
-        elif event.key == "left" and slider_steps.val > slider_steps.valmin:
-            slider_steps.set_val(slider_steps.val - 1)
+        max_frame = len(state["sim"].grids) - 1
+        if event.key == "right" and state["frame"] < max_frame:
+            state["frame"] += 1
+            redraw()
+        elif event.key == "left" and state["frame"] > 0:
+            state["frame"] -= 1
+            redraw()
 
-    for sl in sliders.values():
-        sl.on_changed(update)
+    btn_run.on_clicked(lambda _: run_phase(auto=False))
+    btn_auto.on_clicked(lambda _: run_phase(auto=True))
+    btn_reset.on_clicked(reset)
     fig.canvas.mpl_connect("key_press_event", on_key)
-    fig._sliders = sliders  # prevent garbage collection when show=False
+    fig._widgets = (sliders, btn_run, btn_auto, btn_reset)
 
+    run_phase(auto=False)
     if show:
         plt.show()
 

@@ -1,126 +1,40 @@
 from simulation import simulation
 from plotting import plot_Energy_Magnetization, experiment
 from curie import curie
-import curses
-
-def select(stdscr, opts):
-    idx = 0
-    while True:
-        stdscr.clear()
-        for i, o in enumerate(opts):
-            stdscr.addstr(i, 0, f"{'>' if i == idx else ' '} {o}")
-        key = stdscr.getch()
-        if key == curses.KEY_UP: idx = (idx - 1) % len(opts)
-        elif key == curses.KEY_DOWN: idx = (idx + 1) % len(opts)
-        elif key in (10, 13): return opts[idx]
+import matplotlib.pyplot as plt
+from matplotlib.widgets import Button
 
 
-def _prompt(message, cast, default=None):
-    suffix = f" [{default}]" if default is not None else ""
-    while True:
-        raw = input(f"{message}{suffix}: ").strip()
-        if not raw and default is not None:
-            return default
-        try:
-            return cast(raw)
-        except ValueError:
-            print("Invalid input, please try again.")
+def select(opts, title="Select an option"):
+    """
+    Displays a list of options as matplotlib buttons and returns the clicked one.
+    """
+    if not opts:
+        return None
 
+    choice = None
+    fig, axes = plt.subplots(len(opts), 1, figsize=(8, max(3, len(opts) * 0.6)))
+    fig.suptitle(title)
+    axes = [axes] if len(opts) == 1 else axes
 
-def input_settings():
-    N = _prompt("Enter the size of the lattice", int, default=50)
-    phases = []
-    J, B, T, steps = 1.0, 0.0, 1.5, 100
+    def pick(opt):
+        nonlocal choice
+        choice = opt
+        plt.close(fig)
 
-    while True:
-        phase_num = len(phases) + 1
-        print(f"\n--- Phase {phase_num} ---")
-        J = _prompt("Coupling constant J", float, default=J)
-        B = _prompt("External magnetic field B", float, default=B)
-        T = _prompt("Temperature T", float, default=T)
+    buttons = [Button(ax, opt) for ax, opt in zip(axes, opts)]
+    for btn, opt in zip(buttons, opts):
+        btn.on_clicked(lambda _, o=opt: pick(o))
 
-        if phase_num == 1:
-            while True:
-                S = _prompt("Initial state S0 (0 for random, +/-1 for aligned)", int, default=0)
-                if S in (-1, 0, 1):
-                    break
-                print("State must be -1, 0, or 1.")
-        else:
-            while True:
-                raw_s = input("Reset state S (0 random, +/-1 aligned, Enter to keep): ").strip()
-                if not raw_s:
-                    S = None
-                    break
-                try:
-                    S = int(raw_s)
-                    if S in (-1, 0, 1):
-                        break
-                except ValueError:
-                    pass
-                print("State must be -1, 0, 1, or empty.")
+    plt.tight_layout()
+    plt.show()
+    return choice
 
-        while True:
-            default_steps = "auto" if steps is None else str(steps)
-            raw_steps = input(f"Number of steps (or 'auto' until stabilized) [{default_steps}]: ").strip().lower()
-            if not raw_steps:
-                break
-            if raw_steps in ("auto", "0"):
-                steps = None
-                break
-            try:
-                val = int(raw_steps)
-                if val > 0:
-                    steps = val
-                    break
-            except ValueError:
-                pass
-            print("Enter a positive integer or 'auto'.")
-
-        label = input("Phase label (optional): ").strip() or None
-        phases.append(dict(n=steps, J=J, B=B, T=T, S=S, label=label))
-
-        more = input("Add another phase? [y/N]: ").strip().lower()
-        if more not in ("y", "yes"):
-            break
-
-    first = phases[0]
-    s = simulation(N=N, J=first["J"], B=first["B"], T=first["T"], S0=first["S"])
-    multi = len(phases) > 1
-    varying = [k for k in ("T", "B", "J") if len({p[k] for p in phases}) > 1]
-
-    for i, phase in enumerate(phases):
-        lbl = phase["label"]
-        if lbl is None and multi:
-            if i == 0:
-                parts = [f"{k}={phase[k]}" for k in varying]
-            else:
-                prev = phases[i - 1]
-                parts = [f"{k}={phase[k]}" for k in ("T", "B", "J") if phase[k] != prev[k]]
-                if phase["S"] is not None:
-                    parts.append(f"S={phase['S']}")
-            lbl = ", ".join(parts) if parts else f"Phase {i + 1}"
-
-        before = s.sweeps_count
-        if i == 0:
-            s.step(phase["n"], samples_per_sweep=10, label=lbl, until_stable=(phase["n"] is None))
-        else:
-            prev = phases[i - 1]
-            s.step(
-                phase["n"],
-                samples_per_sweep=10,
-                T=phase["T"] if phase["T"] != prev["T"] else None,
-                B=phase["B"] if phase["B"] != prev["B"] else None,
-                J=phase["J"] if phase["J"] != prev["J"] else None,
-                S=phase["S"],
-                label=lbl,
-                until_stable=(phase["n"] is None),
-            )
-        if phase["n"] is None:
-            print(f"Phase {i + 1} stabilized after {s.sweeps_count - before} sweeps.")
-
-    plot_Energy_Magnetization(s)
 
 def presets():
+    """
+    Runs pre-defined experiments.
+    """
     preset_specs = {
         "Heat & quench across Tc (aligned +1: T=1.5 -> 3.5 -> 1.5)": (
             dict(N=50, J=1, B=0, T=1.5, S0=1),
@@ -180,7 +94,9 @@ def presets():
             [dict(n=120)],
         ),
     }
-    choice = curses.wrapper(select, list(preset_specs.keys()))
+    choice = select(list(preset_specs.keys()), title="Select a preset")
+    if choice is None:
+        return
     print("Selected:", choice)
     init_kwargs, phases = preset_specs[choice]
     s = simulation(**init_kwargs)
@@ -190,12 +106,14 @@ def presets():
 
 experiments = {
     "presets": presets,
-    "input settings": input_settings,
-    "curie": curie,
     "experiment": experiment,
+    "curie": curie,
+    "exit": exit,
 }
 
 if __name__ == "__main__":
-    choice = curses.wrapper(select, list(experiments.keys()))
-    print("Selected:", choice)
-    experiments[choice]()
+    while True:
+        choice = select(list(experiments.keys()), title="Select an experiment")
+        if choice is not None:
+            print("Selected:", choice)
+            experiments[choice]()
