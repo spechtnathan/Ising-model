@@ -4,22 +4,22 @@
 
 The Ising model simulates ferromagnetic properties in a material. It is a simple approach used to study certain macroscopic properties of the material, notably its phase transition.
 
-The model consists of a lattice (a grid) where each site is occupied by a magnetic dipole (a spin) that can be in one of two states: $+1$ or $-1$. The dynamics of the system tend to minimize the energy:
+The model consists of a lattice (a grid) in which each element represents a magnetic dipole (a spin) that can be in one of two states: $+1$ or $-1$. The dynamics of the system tend to minimize the energy:
 
 $$E = -J \sum_{\langle i,j \rangle} s_i s_j - B \sum_i s_i$$
 
 where $J$ is the interaction strength between spins, $s_i$ is the spin at site $i$, $\sum_{\langle i,j \rangle}$ denotes the sum over nearest neighbors, and $B$ is the interaction strength with an external magnetic field. Conversely, temperature tends to increase chaos.
 
-**Project Objectives**
+**Project Goals**
 
-The objective of this project is to simulate a spin lattice whose evolution is governed by the Ising model. This implementation will be carried out using the Metropolis algorithm.
+The goal of this project is to simulate a spin lattice whose evolution is governed by the Ising model. This implementation will be carried out using the Metropolis algorithm.
 
-This simulation will then be used to study the evolution of certain macroscopic properties (magnetization, total energy, etc.) as a function of external parameters. You should observe the signatures of a phase transition.
+This simulation will then be used to study the evolution of certain macroscopic properties (magnetization, total energy, etc.) as functions of external parameters. The signatures of a phase transition should be observed.
 
 ## A description of the algorithm used to solve the problem and the structure of the code.
 We first started implementing the Metropolis algorithm by attempting a random spin flip and accepting it or rejecting it with condition.
 
-We then wrote an optimization based on the structure of the 2D lattice. In fact, a spin flip only affects closed neighbors, so we can safely updates all spins of each color on a checkboard patterns at the same time. This is method doesn't affect the equilibrium properties of the system but it accelerate the convergence of the system toward equilibrium because on a random spin change each spin has $e^{-1} \approx 37\%$ chance to not be flipped. So on average we have $1 - 0.37 = 67\%$ of the lattice being updated at each step. On the checkerboard method, we update all spins of each color at the same time.
+We then wrote an optimization based on the structure of the 2D lattice. In fact, a spin flip only affects direct neighbors, so we can safely update all spins of each color on a checkboard patterns at the same time. This method doesn't affect the equilibrium properties of the system but it accelerates the convergence of the system toward equilibrium because on a random spin change each spin has $e^{-1} \approx 37\%$ chance to not be flipped. So on average we have $1 - 0.37 = 67\%$ of the lattice being updated at each step. On the checkerboard method, we update all spins of each color at the same time.
 
 <img src="./graphs/algo_comparison.png" alt="Different algorithms"/>
 
@@ -45,6 +45,6 @@ At T=1.5K, the system is in a ferromagnetic state with large spin domains.
 ## The individual contribution of each team member (no more than one line per person).
 
 ## A description of how you used artificial intelligence tools: for which tasks, which parts of the code, etc.
-Antigravity IDE with Gemini Pro Plan : mainly used for bugs and edge cases finding. Matplotlib plots generation. Optimization suggestions.
+Antigravity IDE with Gemini Pro Plan : mainly used for bugs and edge case finding, Matplotlib plot generation and Optimization suggestions.
 ## A list of references used for the scientific part. TODO: Add examples
 
