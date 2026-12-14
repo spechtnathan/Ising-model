@@ -31,9 +31,10 @@ pip install numba
 python3 main.py
 ```
 
-A Matplotlib menu opens with four modes:
+A Matplotlib menu opens with five modes:
 - **`presets`**: Run curated multi-phase experiments (heating/quenching across $T_c$, simulated annealing, hysteresis loop, field pulses above/below $T_c$, weak vs. strong $J$, antiferromagnet $J = -1$).
-- **`experiment`**: Interactive simulator displaying the live 2D spin lattice alongside $E(t)$ and $M(t)$. Adjust `N`, `S0`, `J`, `B`, `T`, and `Steps` with sliders, click **Run** or **Auto (until stable)** to chain phases, **Reset** to re-initialize, and press the **`←` / `→` arrow keys** to browse recorded sweeps.
+- **`compare parameters`**: Overlay multiple experiments on shared Energy per spin ($E/N^2$) and Magnetization ($M$) graphs to compare temperatures across $T_c$, external field $B$, coupling $J$, initial states $S_0$, or finite-size effects $N$.
+- **`experiment`**: Interactive simulator displaying the live 2D spin lattice alongside stacked $E/N^2$ and $M$ graphs. Adjust `N`, `S0`, `J`, `B`, `T`, and `Steps` with sliders, click **Run** or **Auto (until stable)** to chain phases, click **Pin for compare** / **Clear pinned** to overlay and compare multiple parameter sets on the same graphs, **Reset** to re-initialize, and press the **`←` / `→` arrow keys** to browse recorded sweeps.
 - **`curie`**: Parallel temperature sweep plotting $M(T)$ and $E(T)$ against Onsager's critical temperature $T_c = \frac{2|J|}{\ln(1 + \sqrt{2})} \approx 2.269\,|J|$.
 - **`compare algorithms`**: Benchmarks runtime, convergence, and equilibrium equivalence across Random Metropolis, Checkerboard (NumPy), and Checkerboard (Numba).
 
@@ -62,7 +63,7 @@ To force the classic single-spin random Metropolis algorithm instead of checkerb
 | `main.py` | Interactive Matplotlib menu tying together presets, live explorer, Curie sweep, and benchmarks. |
 | `lattice.py` | `lattice` class (`int8` spin grid with open zero-padded boundaries), energy/magnetization observables, and Metropolis sweep backends (random, NumPy checkerboard, Numba JIT). |
 | `simulation.py` | `simulation` runner supporting multi-phase parameter changes (`T`, `B`, `J`, `S`), observable tracking, optional grid snapshot recording, and automatic equilibrium detection. |
-| `plotting.py` | Visualization tools: `plot_Energy_Magnetization`, `plot_grids_slider_steps`, and the interactive `experiment` explorer. |
+| `plotting.py` | Visualization tools: `plot_Energy_Magnetization`, `plot_compare_experiments`, `plot_grids_slider_steps`, and the interactive `experiment` explorer (with run pinning). |
 | `curie.py` | Multi-process temperature sweep (`ProcessPoolExecutor`) to locate $T_c$ and plot $M(T)$ and $E(T)$. |
 | `compare_algos.py` | Benchmark suite comparing speed, convergence rate, and thermodynamic equivalence of the sweep backends. |
 | `requirements.txt` | Python dependencies (`numpy`, `matplotlib`, optional `numba`). |

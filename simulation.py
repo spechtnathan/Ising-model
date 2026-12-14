@@ -25,6 +25,7 @@ class simulation:
                 Set to False for large parameter sweeps (e.g. Curie curves) to save RAM.
         """
         self.lattice = lattice(N, J, B, T, S0)
+        self.S0 = S0
         self.record_grids = record_grids
         self.energyOverTime = [self.lattice.energy]
         self.magnetizationOverTime = [self.lattice.magnetization]

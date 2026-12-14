@@ -2,7 +2,8 @@
 
 Launches a Matplotlib menu giving access to:
 - `presets`: curated multi-phase physics experiments
-- `experiment`: interactive spin lattice explorer with live sliders
+- `compare parameters`: overlay multiple parameter sets on shared E/N² and M graphs
+- `experiment`: interactive spin lattice explorer with live sliders & run pinning
 - `curie`: parallel temperature sweep locating the Curie temperature T_c
 - `compare algorithms`: speed, convergence, and equilibrium benchmark
 """
@@ -12,7 +13,7 @@ from matplotlib.widgets import Button
 
 from compare_algos import main as compare_algos_main
 from curie import curie
-from plotting import experiment, plot_Energy_Magnetization
+from plotting import experiment, plot_Energy_Magnetization, plot_compare_experiments
 from simulation import simulation
 
 
@@ -112,8 +113,51 @@ def presets():
     plot_Energy_Magnetization(s)
 
 
+def compare_parameters():
+    """Run multiple simulations with different parameters and overlay them on shared graphs."""
+    comparison_specs = {
+        "Temperatures across Tc (T = 1.0, 2.0, 2.269, 3.0, 4.0)": (
+            150,
+            [dict(N=50, J=1, B=0, T=T, S0=0) for T in (1.0, 2.0, 2.269, 3.0, 4.0)],
+        ),
+        "Thermal melting from aligned state (T = 1.5, 2.269, 3.5; S0 = +1)": (
+            150,
+            [dict(N=50, J=1, B=0, T=T, S0=1) for T in (1.5, 2.269, 3.5)],
+        ),
+        "External magnetic field B (B = 0, 0.1, 0.5, 1.5 at T = 2.5)": (
+            120,
+            [dict(N=50, J=1, B=B, T=2.5, S0=0) for B in (0.0, 0.1, 0.5, 1.5)],
+        ),
+        "Coupling strength J (J = -1.0, 0.3, 1.0, 2.0 at T = 2.0)": (
+            120,
+            [dict(N=50, J=J, B=0, T=2.0, S0=0) for J in (-1.0, 0.3, 1.0, 2.0)],
+        ),
+        "Initial configurations S0 (S0 = -1, 0, +1 at T = 1.8)": (
+            120,
+            [dict(N=50, J=1, B=0, T=1.8, S0=S0) for S0 in (-1, 0, 1)],
+        ),
+        "Finite-size effects N (N = 10, 20, 50, 100 at T = 2.0)": (
+            400,
+            [dict(N=N, J=1, B=0, T=2.0, S0=1) for N in (10, 20, 50, 100)],
+        ),
+    }
+    choice = select(list(comparison_specs.keys()), title="Select a parameter comparison")
+    if choice is None:
+        return
+    print("Selected:", choice)
+    n_sweeps, run_configs = comparison_specs[choice]
+    sims = []
+    for cfg in run_configs:
+        s = simulation(**cfg, record_grids=False)
+        s.step(n_sweeps, samples_per_sweep=10)
+        sims.append(s)
+    title = choice.split(" (")[0]
+    plot_compare_experiments(sims, title=title)
+
+
 experiments = {
     "presets": presets,
+    "compare parameters": compare_parameters,
     "experiment": experiment,
     "curie": curie,
     "compare algorithms": compare_algos_main,
