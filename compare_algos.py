@@ -1,7 +1,7 @@
 """Compare the Ising sweep algorithms in lattice.py (speed, convergence, and equilibrium)."""
 
+import argparse
 from contextlib import contextmanager
-import sys
 import time
 import numpy as np
 import matplotlib.pyplot as plt
@@ -11,6 +11,7 @@ import lattice
 
 @contextmanager
 def _use_algo(fast, numba=False):
+    """Temporarily switch the active sweep backend in `lattice`."""
     orig_fast, orig_numba = lattice.FAST, lattice._HAS_NUMBA
     lattice.FAST = fast
     lattice._HAS_NUMBA = numba
@@ -21,6 +22,7 @@ def _use_algo(fast, numba=False):
 
 
 def available_algos():
+    """Return the list of available sweep backends on this machine."""
     algos = [
         ("Random Metropolis", dict(fast=False, numba=False)),
         ("Checkerboard (NumPy)", dict(fast=True, numba=False)),
@@ -100,6 +102,7 @@ def compare_equilibrium(N=20, temps=None, burn_in=60, sample_sweeps=80, trials=4
 
 
 def plot_comparison(sizes, times_ms, sweep_axis, conv_curves, temps, eq_mags, save_path=None, show=True):
+    """Plot runtime, convergence, and equilibrium equivalence side by side."""
     fig, (ax_speed, ax_conv, ax_eq) = plt.subplots(1, 3, figsize=(15, 4.5))
 
     # 1. Runtime per sweep
@@ -141,6 +144,7 @@ def plot_comparison(sizes, times_ms, sweep_axis, conv_curves, temps, eq_mags, sa
 
 
 def main(save_path=None, show=True):
+    """Run all algorithm benchmarks and display (or save) the comparison figure."""
     if not lattice._HAS_NUMBA:
         print("Note: numba is not installed — comparing Random Metropolis vs Checkerboard (NumPy).\n")
 
@@ -153,6 +157,14 @@ def main(save_path=None, show=True):
     plot_comparison(sizes, times_ms, sweep_axis, conv_curves, temps, eq_mags, save_path=save_path, show=show)
 
 
+def _parse_args():
+    parser = argparse.ArgumentParser(description="Benchmark and compare Ising Metropolis sweep backends.")
+    parser.add_argument("--save", type=str, default=None, help="Optional path to save the comparison figure")
+    parser.add_argument("--no-show", action="store_true", help="Do not display the plot window")
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
-    save_path = sys.argv[2] if len(sys.argv) >= 3 and sys.argv[1] == "--save" else None
-    main(save_path=save_path)
+    args = _parse_args()
+    main(save_path=args.save, show=not args.no_show)
+

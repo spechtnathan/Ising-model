@@ -1,3 +1,16 @@
+"""2D Ising spin lattice with Metropolis Monte Carlo dynamics.
+
+Implements a square N x N lattice with open (zero-padded) boundary conditions
+and Hamiltonian:
+
+    E = -J * sum_{<i, j>} s_i * s_j - B * sum_i s_i
+
+Three sweep backends are supported:
+- Random single-spin Metropolis (`FAST = False`)
+- Vectorized NumPy checkerboard sweep (`FAST = True`, without Numba)
+- Numba JIT-compiled checkerboard sweep (`FAST = True`, when Numba is installed)
+"""
+
 import numpy as np
 
 FAST = True
@@ -10,8 +23,9 @@ except ImportError:
 
 if _HAS_NUMBA:
     @njit(cache=True)
-    def _checkerboard_sweep_numba(grid, N, J, B, T, energy, magnetization):
-        # Precompute exp(-dE / T) for all 9 neighbor sums (-4..4) and 2 spin states (-1, +1)
+    def _checkerboard_sweep_numba(grid, N, J, B, T, energy, spin_sum):
+        """Perform one checkerboard Metropolis sweep using Numba JIT compilation."""
+        # Precompute exp(-dE / T) for all 9 neighbor sums (-4..4) and both spin states (+1, -1)
         exp_pos = np.empty(9)
         exp_neg = np.empty(9)
         for idx in range(9):
@@ -21,51 +35,78 @@ if _HAS_NUMBA:
             exp_pos[idx] = 1.0 if dE_p <= 0.0 else np.exp(-dE_p / T)
             exp_neg[idx] = 1.0 if dE_n <= 0.0 else np.exp(-dE_n / T)
 
+        # Update even (parity=0) then odd (parity=1) sublattices independently
         for parity in range(2):
             for r in range(1, N + 1):
                 c_start = 1 + ((r + parity) & 1)
                 for c in range(c_start, N + 1, 2):
-                    s = grid[r, c]
-                    n_sum = int(grid[r - 1, c] + grid[r + 1, c] + grid[r, c - 1] + grid[r, c + 1])
+                    s = int(grid[r, c])
+                    n_sum = (
+                        int(grid[r - 1, c])
+                        + int(grid[r + 1, c])
+                        + int(grid[r, c - 1])
+                        + int(grid[r, c + 1])
+                    )
                     dE = 2.0 * s * (J * n_sum + B)
                     prob = exp_pos[n_sum + 4] if s > 0 else exp_neg[n_sum + 4]
                     if dE <= 0.0 or np.random.random() < prob:
                         grid[r, c] = -s
                         energy += dE
-                        magnetization -= 2.0 * s / (N * N)
-        return energy, magnetization
+                        spin_sum -= 2 * s
+        return energy, spin_sum
 
-# Spin lattice of a material
+
 class lattice:
-    # N : The number of electrons on the side of the square lattice
-    # J : The interaction strength between two spin neighbors
-    # B : The magnetic field encompassing the material
-    # T : The temperture of the material
-    # S0: The initial state of the material, -1: Down, 0: Random, 1: Up
+    """2D square spin lattice governed by the Ising model.
+
+    Attributes:
+        N: Side length of the square lattice (total N * N spins).
+        J: Coupling constant between nearest-neighbor spins (J > 0: ferromagnetic).
+        B: External magnetic field strength.
+        T: Temperature in reduced units (k_B = 1).
+        grid: (N + 2, N + 2) int8 array with a zero-padded border for open boundaries.
+        energy: Cached total energy of the lattice.
+        magnetization: Cached normalized magnetization in [-1, 1].
+    """
+
     def __init__(self, N, J, B, T, S0):
-        self.N = N
+        """Initialize an N x N lattice with parameters (J, B, T) and initial state S0.
+
+        Args:
+            N: Number of spins per side (positive integer).
+            J: Nearest-neighbor interaction strength.
+            B: External magnetic field.
+            T: Temperature (must be > 0 when performing Metropolis updates).
+            S0: Initial spin configuration (-1: all down, 0: random, 1: all up).
+        """
+        if not isinstance(N, (int, np.integer)) or N <= 0:
+            raise ValueError("Lattice size N must be a positive integer")
+
+        self.N = int(N)
         self.J = J
         self.B = B
         self.T = T
-        self.energy = 0
-        self.magnetization = 0
+        self.energy = 0.0
+        self.magnetization = 0.0
+        self._spin_sum = 0
         self.rng = np.random.default_rng()
 
         self.set_state(S0)
-        self._checkerboard_masks = (
-            (np.indices((N, N)).sum(axis=0) % 2) == 0,
-            (np.indices((N, N)).sum(axis=0) % 2) == 1,
-        )
+
+        parity = np.indices((self.N, self.N)).sum(axis=0) % 2
+        self._checkerboard_masks = (parity == 0, parity == 1)
 
     def set_state(self, S):
-        if S not in [-1,0,1]:
+        """Reset all spins to S (-1: down, 0: random, 1: up) and recompute observables."""
+        if S not in (-1, 0, 1):
             raise ValueError("state must be -1, 0, or 1")
-        
-        self.grid = np.ones((self.N + 2, self.N + 2)) * S
+
+        # Use int8 to minimize memory footprint across long snapshot histories
+        self.grid = np.full((self.N + 2, self.N + 2), S, dtype=np.int8)
         if S == 0:
             self.random_state()
 
-        # Defined border conditions, no interaction between opposite sides
+        # Open boundary conditions: zero-padded halo prevents wrap-around interactions
         self.grid[0, :] = 0
         self.grid[-1, :] = 0
         self.grid[:, 0] = 0
@@ -75,84 +116,79 @@ class lattice:
         self.compute_magnetization()
 
     def random_state(self):
-        """
-        Set each spin to a random state, -1 or 1
-        """
-        self.grid[1:-1, 1:-1] = self.rng.choice([-1, 1], size=(self.N, self.N))
+        """Assign each interior spin independently to -1 or +1 with equal probability."""
+        self.grid[1:-1, 1:-1] = self.rng.choice(
+            np.array([-1, 1], dtype=np.int8), size=(self.N, self.N)
+        )
 
     def compute_energy(self):
-        """
-        Compute the energy of the lattice
-        """
-        
-        # Interaction energy
-        # Sum of products of nearest neighbors (np.roll shifts the grid)
-        Energy = - self.J * np.sum(self.grid * (np.roll(self.grid, -1, axis=0) + np.roll(self.grid, -1, axis=1)))
-        # Magnetic field energy
-        Energy += - self.B * np.sum(self.grid)
-        # Cache the total energy
-        self.energy = Energy
-        return Energy
+        """Compute and cache the total energy of the lattice from scratch."""
+        # Count each nearest-neighbor pair once (downward and rightward shifts)
+        neighbor_sum = np.roll(self.grid, -1, axis=0) + np.roll(self.grid, -1, axis=1)
+        interaction_energy = -self.J * int(np.sum(self.grid * neighbor_sum, dtype=np.int64))
+        field_energy = -self.B * int(np.sum(self.grid, dtype=np.int64))
+        self.energy = float(interaction_energy + field_energy)
+        return self.energy
 
     def compute_magnetization(self):
-        """
-        Compute the magnetization of the lattice
-        """
-        # Sum of all spins
-        Magnetization = np.sum(self.grid) / (self.N * self.N)
-        self.magnetization = Magnetization
-        return Magnetization
+        """Compute and cache the normalized magnetization M = (1 / N^2) * sum(s_i)."""
+        self._spin_sum = int(np.sum(self.grid, dtype=np.int64))
+        self.magnetization = self._spin_sum / (self.N * self.N)
+        return self.magnetization
 
     def get_lattice_copy(self):
-        """
-        Get a copy of the lattice
-        """
+        """Return a copy of the interior N x N spin grid (excluding the zero border)."""
         return self.grid[1:-1, 1:-1].copy()
 
     def attempt_flip(self):
+        """Attempt to flip one randomly chosen spin using the Metropolis criterion.
+
+        Returns:
+            Tuple (energy, magnetization) after the flip attempt.
         """
-        Attempt to flip a random spin using the Metropolis algorithm
-        """
-
-        # change one random spin
-        row = self.rng.integers(1, self.N + 1)
-        column = self.rng.integers(1, self.N + 1)
-        self.grid[row][column] *= -1 
-
-        # Compute Energy difference
-        # dE = - 2 * J * (s1 + s2 + s3 + s4) - 2 * B * s0 with s0 the spin changed and s1 to s4 neirest neighbors
-        # Times 2 to cancel previous energy
-        #    1                |     1                |
-        #  1 1 1 E = -4J + 5B |  1 -1 1 E = -4J + 3B | dE = -8J -2B 
-        #    1                |     1                |
-        dE = - self.J * 2 * (self.grid[row-1][column] + self.grid[row+1][column] + self.grid[row][column-1] + self.grid[row][column+1]) * self.grid[row][column]
-        dE -= self.B * self.grid[row][column] * 2
-
         if self.T <= 0:
             raise ValueError("Temperature must be greater than 0")
-        
-        # accept or reject regarding the energy change
-        if dE <= 0 or self.rng.random() < np.exp(-dE / self.T):
-            self.energy += dE
 
-            # change Magnetization if accepted
-            self.magnetization += 2 * self.grid[row][column] / (self.N * self.N)
-        else:
-            self.grid[row][column] *= -1 # change back the spin if rejected
+        row = self.rng.integers(1, self.N + 1)
+        col = self.rng.integers(1, self.N + 1)
+        s_old = int(self.grid[row, col])
+
+        # Energy change for flipping s_old -> -s_old:
+        #   E_old = -s_old * (J * n_sum + B),  E_new = +s_old * (J * n_sum + B)
+        #   dE = E_new - E_old = 2 * s_old * (J * n_sum + B)
+        # Example (all +1 neighbors, s_old = +1 -> -1): dE = +8J + 2B.
+        n_sum = (
+            int(self.grid[row - 1, col])
+            + int(self.grid[row + 1, col])
+            + int(self.grid[row, col - 1])
+            + int(self.grid[row, col + 1])
+        )
+        dE = 2.0 * s_old * (self.J * n_sum + self.B)
+
+        if dE <= 0.0 or self.rng.random() < np.exp(-dE / self.T):
+            self.grid[row, col] = -s_old
+            self.energy += dE
+            self._spin_sum -= 2 * s_old
+            self.magnetization = self._spin_sum / (self.N * self.N)
 
         return self.energy, self.magnetization
 
-    def _sweep_fast(self, samples_per_sweep = -1, E = None, M = None):
-        """
-        Checkerboard vectorized Metropolis sweep (uses Numba if installed, else NumPy).
-        """
+    def _sweep_fast(self, samples_per_sweep=-1, E=None, M=None):
+        """Perform a checkerboard Metropolis sweep (Numba JIT if available, else NumPy)."""
         if self.T <= 0:
             raise ValueError("Temperature must be greater than 0")
 
         if _HAS_NUMBA:
-            self.energy, self.magnetization = _checkerboard_sweep_numba(
-                self.grid, self.N, self.J, self.B, self.T, self.energy, self.magnetization
+            self.energy, self._spin_sum = _checkerboard_sweep_numba(
+                self.grid,
+                self.N,
+                float(self.J),
+                float(self.B),
+                float(self.T),
+                float(self.energy),
+                int(self._spin_sum),
             )
+            self.magnetization = self._spin_sum / (self.N * self.N)
         else:
             g = self.grid
             interior = g[1:-1, 1:-1]
@@ -164,19 +200,27 @@ class lattice:
                     | (self.rng.random((self.N, self.N)) < np.exp(np.minimum(-dE / self.T, 0.0)))
                 )
                 interior[accept] *= -1
-                self.energy += np.sum(dE[accept])
-                self.magnetization += 2.0 * np.sum(interior[accept]) / (self.N * self.N)
+                self.energy += float(np.sum(dE[accept]))
+                self._spin_sum += 2 * int(np.sum(interior[accept], dtype=np.int64))
+            self.magnetization = self._spin_sum / (self.N * self.N)
 
         if samples_per_sweep >= 0 and E is not None and M is not None:
             E.append(self.energy)
             M.append(self.magnetization)
 
-    def sweep(self, samples_per_sweep = -1, E = None, M = None):
-        """
-        Perform a Monte Carlo sweep of the lattice
+    def sweep(self, samples_per_sweep=-1, E=None, M=None):
+        """Perform one Monte Carlo sweep (N * N spin-flip attempts).
+
+        Args:
+            samples_per_sweep: Number of (E, M) samples to append during the sweep.
+                Use -1 to skip recording, 0 to record every flip (when FAST is False),
+                or a positive integer to subsample. In checkerboard mode (FAST=True),
+                one sample is recorded at the end of the sweep whenever >= 0.
+            E: Optional list to append energy samples to.
+            M: Optional list to append magnetization samples to.
         """
         if FAST:
-            self._sweep_fast(samples_per_sweep = samples_per_sweep, E = E, M = M)
+            self._sweep_fast(samples_per_sweep=samples_per_sweep, E=E, M=M)
             return
 
         total_flips = self.N * self.N

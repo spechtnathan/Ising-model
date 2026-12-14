@@ -1,14 +1,23 @@
-from simulation import simulation
-from plotting import plot_Energy_Magnetization, experiment
-from curie import curie
+"""Interactive entry point for the 2D Ising model project.
+
+Launches a Matplotlib menu giving access to:
+- `presets`: curated multi-phase physics experiments
+- `experiment`: interactive spin lattice explorer with live sliders
+- `curie`: parallel temperature sweep locating the Curie temperature T_c
+- `compare algorithms`: speed, convergence, and equilibrium benchmark
+"""
+
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Button
 
+from compare_algos import main as compare_algos_main
+from curie import curie
+from plotting import experiment, plot_Energy_Magnetization
+from simulation import simulation
+
 
 def select(opts, title="Select an option"):
-    """
-    Displays a list of options as matplotlib buttons and returns the clicked one.
-    """
+    """Display a vertical list of Matplotlib buttons and return the chosen label (or None)."""
     if not opts:
         return None
 
@@ -32,9 +41,7 @@ def select(opts, title="Select an option"):
 
 
 def presets():
-    """
-    Runs pre-defined experiments.
-    """
+    """Run one of the pre-configured multi-phase Ising experiments."""
     preset_specs = {
         "Heat & quench across Tc (aligned +1: T=1.5 -> 3.5 -> 1.5)": (
             dict(N=50, J=1, B=0, T=1.5, S0=1),
@@ -104,16 +111,25 @@ def presets():
         s.step(**phase, samples_per_sweep=10)
     plot_Energy_Magnetization(s)
 
+
 experiments = {
     "presets": presets,
     "experiment": experiment,
     "curie": curie,
-    "exit": exit,
+    "compare algorithms": compare_algos_main,
+    "exit": None,
 }
 
-if __name__ == "__main__":
+
+def main():
+    """Run the main experiment selection loop until the user exits or closes the menu."""
     while True:
         choice = select(list(experiments.keys()), title="Select an experiment")
-        if choice is not None:
-            print("Selected:", choice)
-            experiments[choice]()
+        if choice is None or choice == "exit":
+            break
+        print("Selected:", choice)
+        experiments[choice]()
+
+
+if __name__ == "__main__":
+    main()

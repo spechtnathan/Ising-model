@@ -1,3 +1,11 @@
+"""Matplotlib visualization tools for the 2D Ising model.
+
+Provides:
+- `plot_Energy_Magnetization`: dual-axis time evolution of energy and magnetization
+- `plot_grids_slider_steps`: 2D spin lattice heatmap viewer with step slider
+- `experiment`: interactive multi-phase simulator with live parameter sliders
+"""
+
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Button, Slider
@@ -6,6 +14,7 @@ from simulation import simulation
 
 
 def _format_constant_params(s):
+    """Build a concise summary string of lattice size and constant/varying parameters."""
     params = [f"N={s.lattice.N}"]
     history = getattr(s, "param_history", None) or [
         {"J": s.lattice.J, "B": s.lattice.B, "T": s.lattice.T}
@@ -24,23 +33,22 @@ def _format_constant_params(s):
 
 
 def plot_Energy_Magnetization(s, show=True):
-    """
-    Plot the energy and magnetization as a function of time
-    """
+    """Plot total energy and normalized magnetization as a function of Monte Carlo sweeps."""
     fig, ax_e = plt.subplots()
 
     t_axis = np.linspace(0, s.sweeps_count, len(s.energyOverTime))
     (line_e,) = ax_e.plot(t_axis, s.energyOverTime, color="tab:blue", label="Energy")
-    ax_e.set_xlabel(f"{s.sweeps_count} sweeps with {_format_constant_params(s)}")
+    ax_e.set_xlabel(f"Sweeps ({s.sweeps_count} total — {_format_constant_params(s)})")
     ax_e.set_ylabel("Energy", color="tab:blue")
     ax_e.tick_params(axis="y", labelcolor="tab:blue")
     ax_e.set_title("Energy & Magnetization", pad=24 if s.phases else 10)
+    ax_e.grid(True, alpha=0.3)
 
     ax_m = ax_e.twinx()
     (line_m,) = ax_m.plot(t_axis, s.magnetizationOverTime, color="tab:orange", label="Magnetization")
     ax_m.set_ylabel("Magnetization", color="tab:orange")
     ax_m.tick_params(axis="y", labelcolor="tab:orange")
-    #ax_m.set_ylim(-1.05, 1.05)
+    ax_m.set_ylim(-1.05, 1.05)
 
     for start, end, label in s.phases:
         if start > 0:
@@ -57,7 +65,7 @@ def plot_Energy_Magnetization(s, show=True):
             bbox=dict(boxstyle="round,pad=0.2", facecolor="0.95", edgecolor="0.8"),
         )
 
-    ax_m.legend([line_e, line_m], ["Energy", "Magnetization"], loc="best")
+    ax_m.legend([line_e, line_m], ["Energy", "Magnetization"], loc="best", framealpha=0.9)
     fig.tight_layout()
 
     if show:
@@ -67,9 +75,7 @@ def plot_Energy_Magnetization(s, show=True):
 
 
 def plot_grids_slider_steps(grids, cmap="coolwarm", show=True):
-    """
-    Display a sequence of 2D spin grids with an interactive slider_steps (and left/right arrow keys).
-    """
+    """Display a sequence of 2D spin grids with a step slider and left/right arrow controls."""
     if not grids:
         raise ValueError("grids must contain at least one grid")
 
@@ -114,10 +120,7 @@ def plot_grids_slider_steps(grids, cmap="coolwarm", show=True):
 
 
 def experiment(cmap="coolwarm", show=True):
-    """
-    Interactive Ising simulation explorer with live spin lattice,
-    energy/magnetization curves, parameter sliders, and multi-phase controls.
-    """
+    """Interactive Ising simulator with live spin grid, E/M plots, sliders, and multi-phase runs."""
     fig, (ax_grid, ax_em) = plt.subplots(1, 2, figsize=(12, 7.2))
     fig.subplots_adjust(left=0.07, right=0.92, top=0.88, bottom=0.42, wspace=0.28)
 
@@ -153,19 +156,22 @@ def experiment(cmap="coolwarm", show=True):
 
     im = ax_grid.imshow(state["sim"].grids[0], cmap=cmap, vmin=-1, vmax=1, interpolation="nearest")
     fig.colorbar(im, ax=ax_grid, ticks=[-1, 1], label="Spin")
+    ax_grid.set_xlabel("Use ← / → arrow keys to browse recorded sweeps")
 
     (line_e,) = ax_em.plot([], [], color="tab:blue", label="Energy")
     ax_em.set_xlabel("Sweep")
     ax_em.set_ylabel("Energy", color="tab:blue")
     ax_em.tick_params(axis="y", labelcolor="tab:blue")
     ax_em.set_title("Energy & Magnetization", pad=24)
+    ax_em.grid(True, alpha=0.3)
 
     ax_m = ax_em.twinx()
     (line_m,) = ax_m.plot([], [], color="tab:orange", label="Magnetization")
     ax_m.set_ylabel("Magnetization", color="tab:orange")
     ax_m.tick_params(axis="y", labelcolor="tab:orange")
     ax_m.set_ylim(-1.05, 1.05)
-    ax_em.legend([line_e, line_m], ["Energy", "Magnetization"], loc="best")
+    # Attach legend to the foreground twin axis so curves never draw over it
+    ax_m.legend([line_e, line_m], ["Energy", "Magnetization"], loc="best", framealpha=0.9)
 
     def redraw():
         s = state["sim"]
