@@ -105,7 +105,6 @@ def presets():
     choice = select(list(preset_specs.keys()), title="Select a preset")
     if choice is None:
         return
-    print("Selected:", choice)
     init_kwargs, phases = preset_specs[choice]
     s = simulation(**init_kwargs)
     for phase in phases:
@@ -144,7 +143,7 @@ def compare_parameters():
     choice = select(list(comparison_specs.keys()), title="Select a parameter comparison")
     if choice is None:
         return
-    print("Selected:", choice)
+
     n_sweeps, run_configs = comparison_specs[choice]
     sims = []
     for cfg in run_configs:
@@ -171,7 +170,7 @@ def main():
         choice = select(list(experiments.keys()), title="Select an experiment")
         if choice is None or choice == "exit":
             break
-        print("Selected:", choice)
+
         experiments[choice]()
 
 
