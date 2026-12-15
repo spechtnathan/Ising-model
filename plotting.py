@@ -263,7 +263,7 @@ def experiment(cmap="coolwarm", show=True):
     ax_m = fig.add_subplot(gs[1, 1], sharex=ax_e)
 
     slider_specs = [
-        ("S0 (reset)", -1, 1, 0, 1),
+        ("$S_0$ (reset)", -1, 1, 0, 1),
         ("N (reset)", 10, 100, 50, 5),
         ("J", -5.0, 5.0, 1.0, 0.1),
         ("B", -5.0, 5.0, 0.0, 0.1),
@@ -290,7 +290,7 @@ def experiment(cmap="coolwarm", show=True):
 
     def make_sim():
         J, B, T = params()
-        return simulation(N=int(sliders["N (reset)"].val), J=J, B=B, T=T, S0=int(sliders["S0 (reset)"].val))
+        return simulation(N=int(sliders["N (reset)"].val), J=J, B=B, T=T, S0=int(sliders["$S_0$ (reset)"].val))
 
     state = {"sim": make_sim(), "frame": 0, "pinned": []}
 
