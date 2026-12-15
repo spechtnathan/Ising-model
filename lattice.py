@@ -195,10 +195,11 @@ class lattice:
             for mask in self._checkerboard_masks:
                 neighbors = g[:-2, 1:-1] + g[2:, 1:-1] + g[1:-1, :-2] + g[1:-1, 2:]
                 dE = 2.0 * interior * (self.J * neighbors + self.B)
-                accept = mask & (
-                    (dE <= 0.0)
-                    | (self.rng.random((self.N, self.N)) < np.exp(np.minimum(-dE / self.T, 0.0)))
-                )
+                favorable = dE <= 0.0
+                # Clamp exponent <= 0 to avoid overflow when dE < 0
+                boltzmann_prob = np.exp(np.minimum(-dE / self.T, 0.0))
+                thermal_accept = self.rng.random((self.N, self.N)) < boltzmann_prob
+                accept = mask & (favorable | thermal_accept)
                 interior[accept] *= -1
                 self.energy += float(np.sum(dE[accept]))
                 self._spin_sum += 2 * int(np.sum(interior[accept], dtype=np.int64))

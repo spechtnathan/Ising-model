@@ -165,7 +165,7 @@ Varying $J in {-1, 0.3, 1, 2}$ at fixed $T = 2.0$ from $S_0 = +1$ (@fig-coupling
 
 = Individual Contributions
 
-- *Nathan Specht:* Main architecture, Metropolis/checkerboard/Numba implementation, simulations, and plotting.
+- *Nathan Specht:* Main architecture, Metropolis/checkerboard/Numba implementation, simulations, (and plotting using AI).
 - *Juan Pulido:* #emph[\[TODO: add 1-line individual contribution here.\]]
 
 = Use of Artificial Intelligence Tools
