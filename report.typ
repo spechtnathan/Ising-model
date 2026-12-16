@@ -41,7 +41,7 @@
   #v(0.12em)
   #text(size: 9.3pt, fill: luma(70))[
     LPHYS1201 — Programming Project Report #h(0.8em) | #h(0.8em)
-    Nathan Specht & Juan Pulido #h(0.8em) | #h(0.8em) December 2026
+    Nathan Specht & Juan Pulido Pedrazo #h(0.8em) | #h(0.8em) December 2026
   ]
   #v(0.18em)
   #line(length: 100%, stroke: 0.6pt + rgb("#1b365d"))
@@ -166,7 +166,7 @@ Varying $J in {-1, 0.3, 1, 2}$ at fixed $T = 2.0$ from $S_0 = +1$ (@fig-coupling
 = Individual Contributions
 
 - *Nathan Specht:* Main architecture, Metropolis/checkerboard/Numba implementation, simulations.
-- *Juan Pulido:* Physics understanding, and mathematical analysis, and helping with the implementation of the algorithms and plotting.
+- *Juan Pulido Pedrazo:* Physics understanding, and mathematical analysis, and helping with the implementation of the algorithms and plotting.
 
 = Use of Artificial Intelligence Tools
 
