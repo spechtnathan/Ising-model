@@ -3,7 +3,7 @@
 
 #set document(
   title: "2D Ising Model Simulation using the Metropolis Algorithm",
-  author: ("Nathan Specht", "Juan Pulido"),
+  author: ("Nathan Specht", "Juan Pulido Pedrazo"),
 )
 
 #set page(
@@ -166,7 +166,7 @@ Varying $J in {-1, 0.3, 1, 2}$ at fixed $T = 2.0$ from $S_0 = +1$ (@fig-coupling
 = Individual Contributions
 
 - *Nathan Specht:* Main architecture, Metropolis/checkerboard/Numba implementation, simulations, (and plotting using AI).
-- *Juan Pulido:* #emph[\[TODO: add 1-line individual contribution here.\]]
+- *Juan Pulido:* Physics understanding, and mathematical analysis, and helping with the implementation of the algorithms.
 
 = Use of Artificial Intelligence Tools
 
